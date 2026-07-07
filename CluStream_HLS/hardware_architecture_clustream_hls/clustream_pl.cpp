@@ -82,13 +82,23 @@ CluStream::CluStream()//CluStream(float sigma_ps, float delta_ps, float tau_ps)
 void CluStream::stard_micro_clust_kmeans(float features[FLAT_MTRX_FTRS], int kmeans_labels[N_DATA], float arriv_time){
 
     #pragma HLS ARRAY_PARTITION variable=features dim=1 factor=N_DATA type=block
+
+    float micro_cluster_flag[ALLOC_MEMORY_MC];
+    #pragma HLS ARRAY_PARTITION variable=micro_cluster_flag dim=1 type=complete
+
+    cloning_mc:for(int i = 0; i < ALLOC_MEMORY_MC; i++){
+
+        #pragma HLS UNROLL factor=ALLOC_MEMORY_MC
+
+        micro_cluster_flag[i] = 0.0;
+    }
     
 
     int kmeans_label;
     int n = 0;
 
-    cf1t = arriv_time;
-    cf2t = arriv_time * cf1t;
+    // cf1t = arriv_time;
+    // cf2t = arriv_time * cf1t;
 
     start_mc_1:for(int i = 0; i < N_DATA; i++){
 
@@ -98,31 +108,54 @@ void CluStream::stard_micro_clust_kmeans(float features[FLAT_MTRX_FTRS], int kme
 
         start_mc_1p1:for(int ftr = 0; ftr < FTRS; ftr++){
 
-            #pragma HLS PIPELINE II = FTRS
+            #pragma HLS PIPELINE II = FTRS //
 
-            //#pragma HLS UNROLL factor=FTRS
-
-            cf2x = features[n + (ftr * N_DATA)] * features[n + (ftr * N_DATA)];
+            //#pragma HLS UNROLL factor=FTRS // 3, 4, 5, 6, 7, 8, 9
             cf1x = features[n + (ftr * N_DATA)];
+            cf2x = features[n + (ftr * N_DATA)] * cf1x;
+            
 
             int a = ftr + (kmeans_label * N_FTRS_MC);
             int b = (ftr + FTRS) + (kmeans_label * N_FTRS_MC);
 
-            micro_cluster[a] += cf2x;
-            micro_cluster[b] += cf1x;
+            micro_cluster[a] = micro_cluster_flag[a] + cf2x;
+            micro_cluster[b] = micro_cluster_flag[b] + cf1x;
 
         }
 
-        
+        for(int ftr = 0; ftr < FTRS; ftr++){
+
+            #pragma HLS UNROLL factor=FTRS
+            
+            int c = ftr + (kmeans_label * N_FTRS_MC);
+            int d = (ftr + FTRS) + (kmeans_label * N_FTRS_MC);
+
+            micro_cluster_flag[c] = micro_cluster[c];
+            micro_cluster_flag[d] = micro_cluster[d];
+
+        }
+
+
+
+        n++;
+    }  
+
+    cf1t = arriv_time;
+    cf2t = arriv_time * cf1t;
+
+    start_mc_1_:for(int i = 0; i < N_DATA; i++){
+
+        #pragma HLS PIPELINE II = FTRS
+
+        kmeans_label = kmeans_labels[i];
 
         int base = (kmeans_label * N_FTRS_MC);
 
-        micro_cluster[base + (N_FTRS_MC - 3)] += cf2t;
-        micro_cluster[base + (N_FTRS_MC - 2)] += cf1t;
+        micro_cluster[base + (N_FTRS_MC - 3)] = cf2t;
+        micro_cluster[base + (N_FTRS_MC - 2)] = cf1t;
         micro_cluster[base + (N_FTRS_MC - 1)] += 1.0f;
 
-        n++;
-    }
+    } 
 
     start_mc_2:for(int i = 0; i < ALLOC_MEMORY; i++){
 

@@ -6,7 +6,7 @@
 //#include <hls_vector.h>
 
 #define N_DATA             300
-#define FTRS               3
+#define FTRS               2
 #define FLAT_MTRX_FTRS     (N_DATA * FTRS) // Matrix features R^n to vector 1D
 
 #define N_IDS              2
